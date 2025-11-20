@@ -1,26 +1,47 @@
 import requests
-from flask import Flask, jsonify
+import websocket
+import threading
+import json
+import time
 
-app = Flask(__name__)
+BINANCE_REST = "https://api.binance.com/api/v3/ticker/price?symbol=XRPUSDT"
+BINANCE_WS = "wss://stream.binance.com:9443/ws/xrpusdt@ticker"
 
-@app.route('/')
-def test_binance_api():
+def test_rest():
+    print("----- TESTING BINANCE REST API -----")
     try:
-        response = requests.get("https://api.binance.com/api/v3/exchangeInfo", timeout=10)
-        response.raise_for_status()
-        data = response.json()
-        symbols = [s['symbol'] for s in data.get('symbols', [])][:5]  # First 5 trading pairs
-        return jsonify({
-            "status": "success",
-            "message": "Connected to Binance API successfully.",
-            "sample_symbols": symbols
-        }), 200
-    except requests.RequestException as e:
-        return jsonify({
-            "status": "error",
-            "message": f"Failed to fetch Binance data: {e}"
-        }), 500
+        r = requests.get(BINANCE_REST, timeout=5)
+        print("REST STATUS:", r.status_code)
+        print("REST DATA:", r.json())
+    except Exception as e:
+        print("REST ERROR:", e)
+
+def ws_on_message(ws, msg):
+    data = json.loads(msg)
+    print("WS DATA:", data.get("c"))
+    ws.close()
+
+def ws_on_error(ws, err):
+    print("WS ERROR:", err)
+
+def ws_on_close(ws):
+    print("WS CLOSED")
+
+def test_websocket():
+    print("\n----- TESTING BINANCE WEBSOCKET -----")
+    ws = websocket.WebSocketApp(
+        BINANCE_WS,
+        on_message=ws_on_message,
+        on_error=ws_on_error,
+        on_close=ws_on_close
+    )
+    
+    wst = threading.Thread(target=ws.run_forever)
+    wst.start()
+
+    time.sleep(5)  # wait 5 sec then close
+    ws.close()
 
 if __name__ == "__main__":
-    # Render expects the app to listen on all interfaces and port 8080
-    app.run(host='0.0.0.0', port=8080)
+    test_rest()
+    test_websocket()
